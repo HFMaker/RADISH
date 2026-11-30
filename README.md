@@ -23,14 +23,10 @@ RADISH - Real And Definitive implementation of a SHell
 - Advanced parser (maybe)
 - More built-in commands
 - Job handling
-- Signals handling
+- Signal handling
 - Combination of pipelines and redirections for all arguments
 
 ### IMPORTANT NOTES
 
 - All the comments are in English
-- If you see someone called "alumno7" or similar, that's me using another PC
-
-
-
-
+- I don't know what else to put here LOL
