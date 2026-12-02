@@ -103,7 +103,7 @@ void rawModeOFF(){
  * *argv[] -> array where the user input is going to be modified
  */
 
-void parser(char *input, char *argv[]){ //parse the user's input
+void parser(char *input, char *argv[]){ 
         int i, j = 0, k = 0, l = 0;
         bool word = false;
         for (i = 0; input[i] != '\0'; i++){ 
@@ -113,12 +113,12 @@ void parser(char *input, char *argv[]){ //parse the user's input
                 continue;
             }
 
-            else if (input[i] == '|'){ //check if there's a pipe character in the input
+            else if (input[i] == '|'){ //check if there's a pipe in the input
                 argv[j] = "|";
                 word = false;
-                flags |= PIPELINE_FLAG; //activate the pipeline flag...
-                pipeIndex = j;//...save the pipe position to a pipe index
-                pipeIndexes[k] = pipeIndex;//and add that pipe to an array with the pipe indexes
+                flags |= PIPELINE_FLAG; 
+                pipeIndex = j;
+                pipeIndexes[k] = pipeIndex;
                 numPipes++;
                 j++;
                 k++;
@@ -126,7 +126,7 @@ void parser(char *input, char *argv[]){ //parse the user's input
 
             }
 
-            else if (input[i] == '>' && input[i+1] == '>'){ //check if there's a >> in the input
+            else if (input[i] == '>' && input[i+1] == '>'){ //check if there's a >>
                 argv[j] = ">>";
                 word = false;
                 redirIndex = j;
@@ -168,7 +168,7 @@ void parser(char *input, char *argv[]){ //parse the user's input
     argv[j] = NULL;
 }
 
-void printPrompt(void){ //print the user's promt
+void printPrompt(void){ 
 	
     char currentDir[256];
     char *user = getenv("USER"); 
@@ -223,7 +223,7 @@ int main(int argc, char **argv){
                     continue;
                 }
 
-                else if (c == 0x1b){
+                else if (c == 27){
 
                     char seq[2];
                     read(STDIN_FILENO, &seq[0], 1);
@@ -236,7 +236,13 @@ int main(int argc, char **argv){
                             case 'A': break;
                             case 'B': break;
                             case 'C': break;
-                            case 'D': break;
+                            case 'D': 
+                                      if (charIndex > 0){
+                                            
+                                          charIndex--;
+                                          write(STDOUT_FILENO, "\b", 1);
+
+                                      }
 
                         }
                     } 
@@ -253,8 +259,17 @@ int main(int argc, char **argv){
                 }
             }
 
+            int allSpaces = 1;
             input[charIndex] = '\0';
             if (strlen(input) == 0) continue;
+            for (int i = 0; input[i] != '\0'; i++){
+        
+                if (input[i] != ' ') {
+                    allSpaces = 0;
+                    break;
+                }
+
+            }
 		
 		    for (int i = 0; pipeIndexes[i] != '\0'; i++) pipeIndexes[i] = 0;
 		    for (int i = 0; redirIndexes[i] != '\0'; i++) redirIndexes[i] = 0;
@@ -265,6 +280,7 @@ int main(int argc, char **argv){
             redirProc = 0;
             
             rawModeOFF();
+            if (allSpaces) continue;
 		    parser(input, args);
 
             /* ~~~ DEBUGGING PRINTS ~~~ */
