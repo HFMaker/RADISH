@@ -76,6 +76,11 @@ int redirProc;
 static struct termios ogTermios;
 
 
+typedef enum { RED = 1, GREEN, YELLOW, BLUE, MAGENTA, CYAN, WHITE } colors;
+char *ansiColors[8] = { "", "\x1B[1;31m", "\x1B[1;32m", "\x1B[1;33m", "\x1B[1;34m", "\x1B[1;35m", "\x1B[1;36m", "\x1B[1;37m"};
+const char *colorsName[8] = {"", "red", "green", "yellow", "blue", "magenta", "cyan", "white"};
+colors promptColor = CYAN;
+
 /* ~~~ GLOBAL FUNCTIONS DECLARATIONS ~~~ */
 
 
@@ -178,9 +183,9 @@ void printPrompt(void){
     int homeDirEnd = strlen(getenv("HOME"));
     strcpy(currentDir, cwd + homeDirEnd);
 
-    if (strcmp(cwd, getenv("HOME")) == 0) printf("\x1B[1;36m%s@%s\x1B[0m:~$ ", user, host);
-    else if (strstr(cwd, getenv("HOME")) != NULL) printf("\x1B[1;36m%s@%s\x1B[0m:~%s$ ", user, host, currentDir);
-    else printf("\x1B[1;36m%s@%s\x1B[0m:%s$ ", user, host, cwd);
+    if (strcmp(cwd, getenv("HOME")) == 0) printf("%s%s@%s\x1B[0m:~$ ", ansiColors[promptColor], user, host);
+    else if (strstr(cwd, getenv("HOME")) != NULL) printf("%s%s@%s\x1B[0m:~%s$ ", ansiColors[promptColor], user, host, currentDir);
+    else printf("%s%s@%s\x1B[0m:%s$ ", ansiColors[promptColor], user, host, cwd);
     
     free(cwd);
     
@@ -188,9 +193,9 @@ void printPrompt(void){
 
 /* ~~~ MAIN FUNCTION ~~~ */
 
-int main(int argc, char **argv){ 
+int main(void){ 
 
-	struct sigaction sa; //TODO: config the sigaction struct parameters		
+	//struct sigaction sa; //TODO: config the sigaction struct parameters		
     
 	char input[MAX_INPUT] = {0}; //unmodified user's input is stored here
 	char *args[MAX_INPUT]; //User's input is stored here for later modifications
@@ -301,6 +306,20 @@ int main(int argc, char **argv){
 			 }
 			continue;
 			
+		    }
+
+		    if (strcmp(args[0], "prompt-color") == 0){
+	
+			if (strcmp(args[1], colorsName[1]) == 0) promptColor = RED;
+			else if (strcmp(args[1], colorsName[2]) == 0) promptColor = GREEN;
+			else if (strcmp(args[1], colorsName[3]) == 0) promptColor = YELLOW;
+			else if (strcmp(args[1], colorsName[4]) == 0) promptColor = BLUE;
+			else if (strcmp(args[1], colorsName[5]) == 0) promptColor = MAGENTA;
+			else if (strcmp(args[1], colorsName[6]) == 0) promptColor = CYAN;
+			else if (strcmp(args[1], colorsName[7]) == 0) promptColor = WHITE;
+
+			continue;
+
 		    }
 
 		    
