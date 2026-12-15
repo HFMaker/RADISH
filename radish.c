@@ -73,19 +73,19 @@ int numRedirs;
 
 int redirProc;
 
+
 static struct termios ogTermios;
 
 
 typedef enum { RED = 1, GREEN, YELLOW, BLUE, MAGENTA, CYAN, WHITE } colors;
 char *ansiColors[8] = { "", "\x1B[1;31m", "\x1B[1;32m", "\x1B[1;33m", "\x1B[1;34m", "\x1B[1;35m", "\x1B[1;36m", "\x1B[1;37m"};
-const char *colorsName[8] = {"", "red", "green", "yellow", "blue", "magenta", "cyan", "white"};
 colors promptColor = CYAN;
 
 /* ~~~ GLOBAL FUNCTIONS DECLARATIONS ~~~ */
 
 
 
-void rawModeON(){
+void rawModeON(){ //deactivate canonical and echo flags from the terminal attributes
     
     tcgetattr(STDIN_FILENO, &ogTermios);
     struct termios term = ogTermios;
@@ -95,16 +95,13 @@ void rawModeON(){
     tcsetattr(STDIN_FILENO, TCSANOW, &term);
 }
 
-void rawModeOFF(){
+void rawModeOFF(){ //set the terminal attributes back to normal
     tcsetattr(STDIN_FILENO, TCSANOW, &ogTermios);
 }
 
-
-
-
 /*ARGUMENTS EXPLANATION:
  *
- * *input -> unmodified user input
+ * *input -> unmodified user's input
  * *argv[] -> array where the user input is going to be modified
  */
 
@@ -112,13 +109,18 @@ void parser(char *input, char *argv[]){
         int i, j = 0, k = 0, l = 0;
         bool word = false;
         for (i = 0; input[i] != '\0'; i++){ 
-            if (input[i] == ' '){
+            
+
+           
+            if (input[i] == ' '){ 
                 input[i] = '\0';
                 word = false;
                 continue;
             }
 
-            else if (input[i] == '|'){ //check if there's a pipe in the input
+  
+            else if (input[i] == '|'){ 
+      
                 argv[j] = "|";
                 word = false;
                 flags |= PIPELINE_FLAG; 
@@ -131,7 +133,12 @@ void parser(char *input, char *argv[]){
 
             }
 
-            else if (input[i] == '>' && input[i+1] == '>'){ //check if there's a >>
+            /*The three blocks below are similar to the pipe one, but with redirections*/
+
+
+            else if (input[i] == '>' && input[i+1] == '>'){ 
+
+            
                 argv[j] = ">>";
                 word = false;
                 redirIndex = j;
@@ -163,6 +170,8 @@ void parser(char *input, char *argv[]){
                 l++;
                 continue;
             }
+    
+            /*If there's not a space nor a pipe or redirection, store the character on the second array*/
 
             if (input[i] != ' ' && word == false){
                     argv[j] = &input[i];
@@ -170,15 +179,18 @@ void parser(char *input, char *argv[]){
                     j++;
             }
         }
+
+    /*Make the last element of the second array NULL, because we need a NULL terminated array to execute the commands*/
+
     argv[j] = NULL;
 }
 
 void printPrompt(void){ 
 	
     char currentDir[256];
+    char host[HOST_NAME_MAX + 1];
     char *user = getenv("USER"); 
     char *cwd = getcwd(NULL, 0);
-    char host[HOST_NAME_MAX + 1];
     gethostname(host, sizeof(host));
     int homeDirEnd = strlen(getenv("HOME"));
     strcpy(currentDir, cwd + homeDirEnd);
@@ -199,7 +211,8 @@ int main(void){
     
 	char input[MAX_INPUT] = {0}; //unmodified user's input is stored here
 	char *args[MAX_INPUT]; //User's input is stored here for later modifications
-      
+     
+     
     	puts("You are now using \x1B[1;36mRADISH\x1B[0m made by \x1B[1;36mHFMaker\x1B[0m"); 
     
 
@@ -213,22 +226,28 @@ int main(void){
     
             char ch;
             int charIndex = 0;
+            int lastChar = 0;
  
             while (read(STDIN_FILENO, &ch, 1) == 1){
 
                 int c = (unsigned char) ch;
                 if (c == '\n') { write(STDOUT_FILENO, "\n", 1); rawModeOFF(); break; } //Enter
-                else if (c == 4) break;
+                else if (c == 4) break; //Ctrl + D
                 else if (c == 3) { memset(input, 0, sizeof(input)); charIndex = 0; break; } //Ctrl + C
                 else if (c == 127 || c == 8) { // Backspace
                     if (charIndex > 0) { 
-                        charIndex--; 
+                        charIndex--;
+                
+                        if (lastChar == charIndex && lastChar > 0) lastChar--;
+                        //printf("\nSe ha borrado el caracter en el indice: %d\n", charIndex);
+
+                        //printf("\nlastChar es: %d\n", lastChar);
                         write(STDOUT_FILENO, "\b \b", 3); 
                     }
                     continue;
                 }
 
-                else if (c == 27){
+                else if (c == 27){ //Escape sequences
 
                     char seq[2];
                     read(STDIN_FILENO, &seq[0], 1);
@@ -240,11 +259,32 @@ int main(void){
 
                             case 'A': break;
                             case 'B': break;
-                            case 'C': break;
+                            case 'C': 
+                                    
+                                      if (charIndex < MAX_INPUT - 1 && charIndex < lastChar){
+
+                                        charIndex++;
+                                        //printf("\nCharIndex es: %d\n", charIndex);
+
+                                        //printf("\nlastChar es: %d\n", lastChar);
+                                        write(STDOUT_FILENO, "\033[C", 3);
+
+                                      }
+
+
+
+
                             case 'D': 
                                       if (charIndex > 0){
                                             
                                           charIndex--;
+
+                                          //printf("\nSe ha desplazado al caracter en el indice: %d\n", charIndex);
+
+                                          if (lastChar == charIndex && lastChar > 0) lastChar--;
+                                       
+
+                                          //printf("\nultimo caracter en el indice: %d\n", lastChar);
                                           write(STDOUT_FILENO, "\b", 1);
 
                                       }
@@ -256,8 +296,15 @@ int main(void){
                 else {
 
                     if (charIndex < MAX_INPUT - 1){
+                         //printf("\ncaracter escrito en el indice: %d\n", charIndex);
+                   
 
+                        lastChar = charIndex;
+
+                        //printf("\nultimo caracter en el indice: %d\n", lastChar);
                         input[charIndex++] = c;
+                        
+
                         write(STDOUT_FILENO, &c, 1);
 
                     }
@@ -310,13 +357,13 @@ int main(void){
 
 		    if (strcmp(args[0], "prompt-color") == 0){
 	
-			if (strcmp(args[1], colorsName[1]) == 0) promptColor = RED;
-			else if (strcmp(args[1], colorsName[2]) == 0) promptColor = GREEN;
-			else if (strcmp(args[1], colorsName[3]) == 0) promptColor = YELLOW;
-			else if (strcmp(args[1], colorsName[4]) == 0) promptColor = BLUE;
-			else if (strcmp(args[1], colorsName[5]) == 0) promptColor = MAGENTA;
-			else if (strcmp(args[1], colorsName[6]) == 0) promptColor = CYAN;
-			else if (strcmp(args[1], colorsName[7]) == 0) promptColor = WHITE;
+			if (strcmp(args[1], "red") == 0 || strcmp(args[1], "1") == 0) promptColor = RED;
+			else if (strcmp(args[1], "green") == 0 || strcmp(args[1], "2") == 0) promptColor = GREEN;
+			else if (strcmp(args[1], "yellow") == 0 || strcmp(args[1], "3") == 0) promptColor = YELLOW;
+			else if (strcmp(args[1], "blue") == 0 || strcmp(args[1], "4") == 0) promptColor = BLUE;
+			else if (strcmp(args[1], "magenta") == 0 || strcmp(args[1], "5") == 0) promptColor = MAGENTA;
+			else if (strcmp(args[1], "cyan") == 0 || strcmp(args[1], "6") == 0) promptColor = CYAN;
+			else if (strcmp(args[1], "white") == 0 || strcmp(args[1], "7") == 0) promptColor = WHITE;
 
 			continue;
 
@@ -394,7 +441,6 @@ int main(void){
 
                             int redirStatus = 1;
 
-                            //for (int k = 0; k < redirIndexes[j]; k++) if (strcmp(args[k], "|") == 0) redirProc++;
 
                             if (strcmp(args[redirIndexes[j]], ">") == 0) redirFlags = O_WRONLY | O_CREAT | O_TRUNC; 
                             else if (strcmp(args[redirIndexes[j]], "<") == 0){redirFlags = O_RDONLY; redirStatus = 0;}
