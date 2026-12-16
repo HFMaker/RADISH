@@ -85,7 +85,7 @@ colors promptColor = CYAN;
 
 
 
-void rawModeON(){ //deactivate canonical and echo flags from the terminal attributes
+void rawModeON(){ 
     
     tcgetattr(STDIN_FILENO, &ogTermios);
     struct termios term = ogTermios;
@@ -95,7 +95,7 @@ void rawModeON(){ //deactivate canonical and echo flags from the terminal attrib
     tcsetattr(STDIN_FILENO, TCSANOW, &term);
 }
 
-void rawModeOFF(){ //set the terminal attributes back to normal
+void rawModeOFF(){ 
     tcsetattr(STDIN_FILENO, TCSANOW, &ogTermios);
 }
 
@@ -132,8 +132,6 @@ void parser(char *input, char *argv[]){
                 continue;
 
             }
-
-            /*The three blocks below are similar to the pipe one, but with redirections*/
 
 
             else if (input[i] == '>' && input[i+1] == '>'){ 
@@ -180,7 +178,6 @@ void parser(char *input, char *argv[]){
             }
         }
 
-    /*Make the last element of the second array NULL, because we need a NULL terminated array to execute the commands*/
 
     argv[j] = NULL;
 }
@@ -241,7 +238,7 @@ int main(void){
                         if (lastChar == charIndex && lastChar > 0) lastChar--;
                         //printf("\nSe ha borrado el caracter en el indice: %d\n", charIndex);
 
-                        //printf("\nlastChar es: %d\n", lastChar);
+                        //printf("\nultimo caracter en el indice: %d\n", lastChar);
                         write(STDOUT_FILENO, "\b \b", 3); 
                     }
                     continue;
@@ -261,33 +258,24 @@ int main(void){
                             case 'B': break;
                             case 'C': 
                                     
-                                      if (charIndex < MAX_INPUT - 1 && charIndex < lastChar){
+                                      if (charIndex < lastChar + 1){
 
-                                        charIndex++;
-                                        //printf("\nCharIndex es: %d\n", charIndex);
-
-                                        //printf("\nlastChar es: %d\n", lastChar);
+					charIndex++;
                                         write(STDOUT_FILENO, "\033[C", 3);
 
                                       }
 
-
-
+				      break;
 
                             case 'D': 
                                       if (charIndex > 0){
                                             
                                           charIndex--;
-
-                                          //printf("\nSe ha desplazado al caracter en el indice: %d\n", charIndex);
-
-                                          if (lastChar == charIndex && lastChar > 0) lastChar--;
-                                       
-
-                                          //printf("\nultimo caracter en el indice: %d\n", lastChar);
                                           write(STDOUT_FILENO, "\b", 1);
 
                                       }
+
+				      break;
 
                         }
                     } 
@@ -296,15 +284,9 @@ int main(void){
                 else {
 
                     if (charIndex < MAX_INPUT - 1){
-                         //printf("\ncaracter escrito en el indice: %d\n", charIndex);
-                   
 
-                        lastChar = charIndex;
-
-                        //printf("\nultimo caracter en el indice: %d\n", lastChar);
+                        if (charIndex >= lastChar) lastChar = charIndex;
                         input[charIndex++] = c;
-                        
-
                         write(STDOUT_FILENO, &c, 1);
 
                     }
@@ -486,7 +468,7 @@ int main(void){
 
             /* ~~~ REDIRECTIONS BLOCK ~~~ */
 
-		    int redirection_type = 0; //Check if the user's input has any redirection
+		    int redirection_type = 0; 
 		    int j;
 		    int redirection_index;
 		    for (j = 0; args[j] != NULL; j++){
