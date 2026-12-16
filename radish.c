@@ -220,7 +220,8 @@ int main(void){
             rawModeON();
 		    printPrompt();
 		    fflush(stdout);
-    
+   	
+	    input[0] = '\0';	    
             char ch;
             int charIndex = 0;
             int lastChar = 0;
@@ -292,7 +293,8 @@ int main(void){
                     }
                 }
             }
-
+		
+	    charIndex = lastChar + 1;
             int allSpaces = 1;
             input[charIndex] = '\0';
             if (strlen(input) == 0) continue;
