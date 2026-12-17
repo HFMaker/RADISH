@@ -73,19 +73,22 @@ int numRedirs;
 
 int redirProc;
 
-
 static struct termios ogTermios;
+
 
 
 typedef enum { RED = 1, GREEN, YELLOW, BLUE, MAGENTA, CYAN, WHITE } colors;
 char *ansiColors[8] = { "", "\x1B[1;31m", "\x1B[1;32m", "\x1B[1;33m", "\x1B[1;34m", "\x1B[1;35m", "\x1B[1;36m", "\x1B[1;37m"};
 colors promptColor = CYAN;
 
+
+
+
+
+
 /* ~~~ GLOBAL FUNCTIONS DECLARATIONS ~~~ */
 
-
-
-void rawModeON(){ 
+void cbreakModeON(){ 
     
     tcgetattr(STDIN_FILENO, &ogTermios);
     struct termios term = ogTermios;
@@ -95,7 +98,7 @@ void rawModeON(){
     tcsetattr(STDIN_FILENO, TCSANOW, &term);
 }
 
-void rawModeOFF(){ 
+void cbreakModeOFF(){ 
     tcsetattr(STDIN_FILENO, TCSANOW, &ogTermios);
 }
 
@@ -185,39 +188,75 @@ void parser(char *input, char *argv[]){
 void printPrompt(void){ 
 	
     char currentDir[256];
+    char prompt[256];
     char host[HOST_NAME_MAX + 1];
     char *user = getenv("USER"); 
     char *cwd = getcwd(NULL, 0);
     gethostname(host, sizeof(host));
     int homeDirEnd = strlen(getenv("HOME"));
     strcpy(currentDir, cwd + homeDirEnd);
+    
 
-    if (strcmp(cwd, getenv("HOME")) == 0) printf("%s%s@%s\x1B[0m:~$ ", ansiColors[promptColor], user, host);
-    else if (strstr(cwd, getenv("HOME")) != NULL) printf("%s%s@%s\x1B[0m:~%s$ ", ansiColors[promptColor], user, host, currentDir);
-    else printf("%s%s@%s\x1B[0m:%s$ ", ansiColors[promptColor], user, host, cwd);
+
+    if (strcmp(cwd, getenv("HOME")) == 0) {
+	    sprintf(prompt, "%s%s@%s\x1B[0m:~$ ", ansiColors[promptColor], user, host);
+	    int promptSize = strlen(prompt);
+	    write(STDOUT_FILENO, prompt, promptSize);
+    }
+    else if (strstr(cwd, getenv("HOME")) != NULL) {
+	    sprintf(prompt, "%s%s@%s\x1B[0m:~%s$ ", ansiColors[promptColor], user, host, currentDir);
+	    int promptSize = strlen(prompt);
+	    write(STDOUT_FILENO, prompt, promptSize);
+    }
+    else {
+	    sprintf(prompt, "%s%s@%s\x1B[0m:%s$ ", ansiColors[promptColor], user, host, cwd);
+	    int promptSize = strlen(prompt);
+	    write(STDOUT_FILENO, prompt, promptSize);
+
+    }
     
     free(cwd);
     
 }
 
+volatile int theFlag = 0;
+
+/* ~~~ HANDLERS DECLARATIONS ~~~ */
+
+
+void sigintHandler(int sig){
+	
+
+	write(STDOUT_FILENO, "^C\n", 3);
+	printPrompt();
+
+}
+
+
+
+
 /* ~~~ MAIN FUNCTION ~~~ */
 
 int main(void){ 
 
-	//struct sigaction sa; //TODO: config the sigaction struct parameters		
-    
+
+	struct sigaction sa;
+	sa.sa_handler = sigintHandler;
+	sa.sa_flags = SA_RESTART;
+	sigemptyset(&sa.sa_mask);
+	sigaction(SIGINT, &sa, NULL); 
+
 	char input[MAX_INPUT] = {0}; //unmodified user's input is stored here
 	char *args[MAX_INPUT]; //User's input is stored here for later modifications
      
      
     	puts("You are now using \x1B[1;36mRADISH\x1B[0m made by \x1B[1;36mHFMaker\x1B[0m"); 
-    
 
     	while (1){ //Main loop
         
             /* ~~~ INPUT HANDLING BLOCK ~~~ */
 
-            rawModeON();
+            cbreakModeON();
 		    printPrompt();
 		    fflush(stdout);
    	
@@ -229,17 +268,20 @@ int main(void){
             while (read(STDIN_FILENO, &ch, 1) == 1){
 
                 int c = (unsigned char) ch;
-                if (c == '\n') { write(STDOUT_FILENO, "\n", 1); rawModeOFF(); break; } //Enter
+                if (c == '\n') { write(STDOUT_FILENO, "\n", 1); cbreakModeOFF(); break; } //Enter
                 else if (c == 4) break; //Ctrl + D
-                else if (c == 3) { memset(input, 0, sizeof(input)); charIndex = 0; break; } //Ctrl + C
+                else if (c == 3) {//Ctrl + C 
+
+			memset(input, 0, sizeof(input)); 
+			charIndex = 0; 
+			break;
+			
+		} 
                 else if (c == 127 || c == 8) { // Backspace
                     if (charIndex > 0) { 
                         charIndex--;
                 
                         if (lastChar == charIndex && lastChar > 0) lastChar--;
-                        //printf("\nSe ha borrado el caracter en el indice: %d\n", charIndex);
-
-                        //printf("\nultimo caracter en el indice: %d\n", lastChar);
                         write(STDOUT_FILENO, "\b \b", 3); 
                     }
                     continue;
@@ -315,7 +357,7 @@ int main(void){
 		    redirIndex = 0;
             redirProc = 0;
             
-            rawModeOFF();
+            cbreakModeOFF();
             if (allSpaces) continue;
 		    parser(input, args);
 
@@ -354,12 +396,12 @@ int main(void){
 		    }
 
 		    
-		    if (strcmp(args[0], "exit") == 0) {rawModeOFF(); exit(0);}
+		    if (strcmp(args[0], "exit") == 0) {cbreakModeOFF(); exit(0);}
 
 		    if (strcmp(args[0], "openshell") == 0){
 			/* Open a new shell if "openshell" is the first argument
 			 * This won't work if you don't have a desktop environment*/
-			rawModeOFF();
+			cbreakModeOFF();
 			pid_t pid = fork();
 
 			if (pid == 0)
@@ -380,11 +422,11 @@ int main(void){
 			    execlp("mate-terminal", "mate-terminal", "-e", "radish", NULL);
 			    execlp("xterm", "xterm", "-e", "radish", NULL);
 			    perror("Compatible terminal not found");
-			    rawModeOFF();
+			    cbreakModeOFF();
 			    exit(1);
 			    execvp(args[0], args);
 			    perror("execvp");
-			    rawModeOFF();
+			    cbreakModeOFF();
 			    exit(1);
 			}
 		    
@@ -411,7 +453,7 @@ int main(void){
 			    pid_t pids[procs];
 
 			    for (int i = 0; i < procs; i++){
-				rawModeOFF();
+				cbreakModeOFF();
 				pids[i] = fork();
 
 				if (pids[i] == 0) {
@@ -494,7 +536,7 @@ int main(void){
 		    }
 
 		    if (redirection_type != 0){//Execute the user's input if there's a redirection
-			rawModeOFF();
+			cbreakModeOFF();
 			pid_t pid = fork();
 			if (pid == 0){
 			    int fd_archivo;
@@ -534,7 +576,7 @@ int main(void){
 
             /* ~~~ SIMPLE COMMANDS BLOCK ~~~ */
 		    
-		    rawModeOFF();
+		    cbreakModeOFF();
 		    pid_t pid = fork();
 
 		    if (pid == 0){
@@ -546,7 +588,7 @@ int main(void){
 		    
 		    }
 	
-	rawModeOFF();
+	cbreakModeOFF();
 	return 0; 
 }
 
