@@ -21,7 +21,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 /*
  * Finish the pipes + redirections implementation (right now it only works for the last argument)
- * Implement signal handling (for now Ctrl+C and Ctrl+Z will be enough)
+ * Implement signal handling (SIGINT is done, now I have to implement SIGSTP)
  * 
  *
  *
@@ -53,36 +53,27 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 /* ~~~ GLOBAL VARIABLES DECLARATIONS ~~~ */
 
 unsigned int flags = ~(PIPELINE_FLAG | REDIRECTION_FLAG);
-// 0000 if all flags are deactivated, 0011 if all flags are activated
-
 unsigned int redirFlags; 
 
-//arrays where all the pipes and redirections on the user's input are stored
 int pipeIndexes[MAX_PIPES]; 
 int redirIndexes[MAX_REDIRS];
 
-//Where a pipe or redirection is located on the user's input
-int pipeIndex;
-int redirIndex;
-
-//Number of pipes and redirections on the user's input
-int numPipes;
-int numRedirs;
-
-//Process corresponding to a redirection
-
-int redirProc;
+int pipeIndex = 0;
+int redirIndex = 0;
+int numPipes = 0;
+int numRedirs = 0;
+int redirProc = 0;
+int charIndex = 0;
+int lastChar = 0;
 
 static struct termios ogTermios;
 
-
+char input[MAX_INPUT]; //unmodified user's input is stored here
+char *args[MAX_INPUT]; //User's input is stored here for later modifications
 
 typedef enum { RED = 1, GREEN, YELLOW, BLUE, MAGENTA, CYAN, WHITE } colors;
 char *ansiColors[8] = { "", "\x1B[1;31m", "\x1B[1;32m", "\x1B[1;33m", "\x1B[1;34m", "\x1B[1;35m", "\x1B[1;36m", "\x1B[1;37m"};
 colors promptColor = CYAN;
-
-
-
 
 
 
@@ -102,20 +93,14 @@ void cbreakModeOFF(){
     tcsetattr(STDIN_FILENO, TCSANOW, &ogTermios);
 }
 
-/*ARGUMENTS EXPLANATION:
- *
- * *input -> unmodified user's input
- * *argv[] -> array where the user input is going to be modified
- */
 
 void parser(char *input, char *argv[]){ 
         int i, j = 0, k = 0, l = 0;
         bool word = false;
         for (i = 0; input[i] != '\0'; i++){ 
             
-
-           
             if (input[i] == ' '){ 
+                
                 input[i] = '\0';
                 word = false;
                 continue;
@@ -136,10 +121,8 @@ void parser(char *input, char *argv[]){
 
             }
 
-
             else if (input[i] == '>' && input[i+1] == '>'){ 
 
-            
                 argv[j] = ">>";
                 word = false;
                 redirIndex = j;
@@ -151,6 +134,7 @@ void parser(char *input, char *argv[]){
             }
 
             else if (input[i] == '>'){
+                
                 argv[j] = ">";
                 word = false;
                 redirIndex = j;
@@ -162,6 +146,7 @@ void parser(char *input, char *argv[]){
             }
 
             else if (input[i] == '<'){
+                
                 argv[j] = "<";
                 word = false;
                 redirIndex = j;
@@ -172,15 +157,14 @@ void parser(char *input, char *argv[]){
                 continue;
             }
     
-            /*If there's not a space nor a pipe or redirection, store the character on the second array*/
 
             if (input[i] != ' ' && word == false){
+                    
                     argv[j] = &input[i];
 		            word = true;
                     j++;
             }
         }
-
 
     argv[j] = NULL;
 }
@@ -196,60 +180,42 @@ void printPrompt(void){
     int homeDirEnd = strlen(getenv("HOME"));
     strcpy(currentDir, cwd + homeDirEnd);
     
-
-
-    if (strcmp(cwd, getenv("HOME")) == 0) {
-	    sprintf(prompt, "%s%s@%s\x1B[0m:~$ ", ansiColors[promptColor], user, host);
-	    int promptSize = strlen(prompt);
-	    write(STDOUT_FILENO, prompt, promptSize);
-    }
-    else if (strstr(cwd, getenv("HOME")) != NULL) {
-	    sprintf(prompt, "%s%s@%s\x1B[0m:~%s$ ", ansiColors[promptColor], user, host, currentDir);
-	    int promptSize = strlen(prompt);
-	    write(STDOUT_FILENO, prompt, promptSize);
-    }
-    else {
-	    sprintf(prompt, "%s%s@%s\x1B[0m:%s$ ", ansiColors[promptColor], user, host, cwd);
-	    int promptSize = strlen(prompt);
-	    write(STDOUT_FILENO, prompt, promptSize);
-
-    }
-    
+    if (strcmp(cwd, getenv("HOME")) == 0) sprintf(prompt, "%s%s@%s\x1B[0m:~$ ", ansiColors[promptColor], user, host);
+    else if (strstr(cwd, getenv("HOME")) != NULL) sprintf(prompt, "%s%s@%s\x1B[0m:~%s$ ", ansiColors[promptColor], user, host, currentDir);
+    else sprintf(prompt, "%s%s@%s\x1B[0m:%s$ ", ansiColors[promptColor], user, host, cwd);
+	   
+    int promptSize = strlen(prompt);
+	write(STDOUT_FILENO, prompt, promptSize);
     free(cwd);
     
 }
 
-volatile int theFlag = 0;
 
 /* ~~~ HANDLERS DECLARATIONS ~~~ */
 
 
 void sigintHandler(int sig){
 	
-
 	write(STDOUT_FILENO, "^C\n", 3);
 	printPrompt();
-
+    memset(input, 0, sizeof(input)); 
+    input[0] = '\0';
+    charIndex = 0;
+    lastChar = 0;
+    
 }
-
-
 
 
 /* ~~~ MAIN FUNCTION ~~~ */
 
 int main(void){ 
 
+	    struct sigaction sa;
+	    sa.sa_handler = sigintHandler;
+	    sa.sa_flags = SA_RESTART;
+	    sigemptyset(&sa.sa_mask);
+	    sigaction(SIGINT, &sa, NULL); 
 
-	struct sigaction sa;
-	sa.sa_handler = sigintHandler;
-	sa.sa_flags = SA_RESTART;
-	sigemptyset(&sa.sa_mask);
-	sigaction(SIGINT, &sa, NULL); 
-
-	char input[MAX_INPUT] = {0}; //unmodified user's input is stored here
-	char *args[MAX_INPUT]; //User's input is stored here for later modifications
-     
-     
     	puts("You are now using \x1B[1;36mRADISH\x1B[0m made by \x1B[1;36mHFMaker\x1B[0m"); 
 
     	while (1){ //Main loop
@@ -260,24 +226,24 @@ int main(void){
 		    printPrompt();
 		    fflush(stdout);
    	
-	    input[0] = '\0';	    
+	        input[0] = '\0';	    
             char ch;
-            int charIndex = 0;
-            int lastChar = 0;
+            charIndex = 0;
+            lastChar = 0;
  
             while (read(STDIN_FILENO, &ch, 1) == 1){
 
                 int c = (unsigned char) ch;
-                if (c == '\n') { write(STDOUT_FILENO, "\n", 1); cbreakModeOFF(); break; } //Enter
-                else if (c == 4) break; //Ctrl + D
-                else if (c == 3) {//Ctrl + C 
+                
+                if (c == '\n') {
 
-			memset(input, 0, sizeof(input)); 
-			charIndex = 0; 
-			break;
-			
-		} 
-                else if (c == 127 || c == 8) { // Backspace
+                    write(STDOUT_FILENO, "\n", 1); 
+                    cbreakModeOFF(); 
+                    break; 
+                    
+                } 
+                
+                else if (c == 127 || c == 8) {
                     if (charIndex > 0) { 
                         charIndex--;
                 
@@ -287,7 +253,7 @@ int main(void){
                     continue;
                 }
 
-                else if (c == 27){ //Escape sequences
+                else if (c == 27){ 
 
                     char seq[2];
                     read(STDIN_FILENO, &seq[0], 1);
@@ -303,12 +269,12 @@ int main(void){
                                     
                                       if (charIndex < lastChar + 1){
 
-					charIndex++;
+					                    charIndex++;
                                         write(STDOUT_FILENO, "\033[C", 3);
 
                                       }
 
-				      break;
+				                      break;
 
                             case 'D': 
                                       if (charIndex > 0){
@@ -318,7 +284,7 @@ int main(void){
 
                                       }
 
-				      break;
+				                      break;
 
                         }
                     } 
@@ -335,8 +301,8 @@ int main(void){
                     }
                 }
             }
-		
-	    charIndex = lastChar + 1;
+
+	        charIndex = lastChar + 1;
             int allSpaces = 1;
             input[charIndex] = '\0';
             if (strlen(input) == 0) continue;
@@ -361,16 +327,10 @@ int main(void){
             if (allSpaces) continue;
 		    parser(input, args);
 
-            /* ~~~ DEBUGGING PRINTS ~~~ */
-
-		    //for (int i = 0; redirIndexes[i] != NULL; i++) printf("Redirection number %d found on input index: %d\n", i, redirIndexes[i]);
-            //for (int i = 0; args[i] != NULL; i++) printf("Argumen number %d: %s\n", i, args[i]); 
-
-
 		    /* ~~~ BUILT-INT COMMANDS BLOCK ~~~ */
 		     
 		    if (strcmp(args[0], "cd") == 0){ 
-			 if (!args[1] || strcmp(args[1], "~") == 0){
+			    if (!args[1] || strcmp(args[1], "~") == 0){
 			    chdir(getenv("HOME")); //get the user's home directory
 			 } else{
 			     if (chdir(args[1]) != 0){
@@ -383,56 +343,56 @@ int main(void){
 
 		    if (strcmp(args[0], "prompt-color") == 0){
 	
-			if (strcmp(args[1], "red") == 0 || strcmp(args[1], "1") == 0) promptColor = RED;
-			else if (strcmp(args[1], "green") == 0 || strcmp(args[1], "2") == 0) promptColor = GREEN;
-			else if (strcmp(args[1], "yellow") == 0 || strcmp(args[1], "3") == 0) promptColor = YELLOW;
-			else if (strcmp(args[1], "blue") == 0 || strcmp(args[1], "4") == 0) promptColor = BLUE;
-			else if (strcmp(args[1], "magenta") == 0 || strcmp(args[1], "5") == 0) promptColor = MAGENTA;
-			else if (strcmp(args[1], "cyan") == 0 || strcmp(args[1], "6") == 0) promptColor = CYAN;
-			else if (strcmp(args[1], "white") == 0 || strcmp(args[1], "7") == 0) promptColor = WHITE;
+			    if (strcmp(args[1], "red") == 0 || strcmp(args[1], "1") == 0) promptColor = RED;
+			    else if (strcmp(args[1], "green") == 0 || strcmp(args[1], "2") == 0) promptColor = GREEN;
+			    else if (strcmp(args[1], "yellow") == 0 || strcmp(args[1], "3") == 0) promptColor = YELLOW;
+			    else if (strcmp(args[1], "blue") == 0 || strcmp(args[1], "4") == 0) promptColor = BLUE;
+			    else if (strcmp(args[1], "magenta") == 0 || strcmp(args[1], "5") == 0) promptColor = MAGENTA;
+			    else if (strcmp(args[1], "cyan") == 0 || strcmp(args[1], "6") == 0) promptColor = CYAN;
+			    else if (strcmp(args[1], "white") == 0 || strcmp(args[1], "7") == 0) promptColor = WHITE;
 
-			continue;
+			    continue;
 
 		    }
 
-		    
 		    if (strcmp(args[0], "exit") == 0) {cbreakModeOFF(); exit(0);}
 
 		    if (strcmp(args[0], "openshell") == 0){
-			/* Open a new shell if "openshell" is the first argument
-			 * This won't work if you don't have a desktop environment*/
-			cbreakModeOFF();
-			pid_t pid = fork();
+		
+                cbreakModeOFF();
+                pid_t pid = fork();
 
-			if (pid == 0)
-			{
-			    char *term = getenv("TERMINAL"); //get the user's default terminal
+                if (pid == 0){
 
-			    if (term){
-				execlp(term, term, "-e", "./usr/bin/radish", NULL);
-				execlp(term, term, "--", "./usr/bin/radish", NULL);
-			    }
+                    char *term = getenv("TERMINAL"); 
 
-			    execlp("x-terminal-emulator", "x-terminal-emulator", "-e", "radish", NULL);
-			    execlp("kitty", "kitty", "-e", "radish", NULL);
-			    execlp("konsole", "konsole", "-e", "radish", NULL);
-			    execlp("gnome-terminal", "gnome-terminal", "--", "radish", NULL);
-			    execlp("xfce4-terminal", "xfce4-terminal", "-e", "radish", NULL);
-			    execlp("alacritty", "alacritty", "-e", "radish", NULL);
-			    execlp("mate-terminal", "mate-terminal", "-e", "radish", NULL);
-			    execlp("xterm", "xterm", "-e", "radish", NULL);
-			    perror("Compatible terminal not found");
-			    cbreakModeOFF();
-			    exit(1);
-			    execvp(args[0], args);
-			    perror("execvp");
-			    cbreakModeOFF();
-			    exit(1);
-			}
-		    
+                    if (term){
 
-			wait(NULL);
-			continue;
+                        execlp(term, term, "-e", "./usr/bin/radish", NULL);
+                        execlp(term, term, "--", "./usr/bin/radish", NULL);
+
+                    }
+
+                    execlp("x-terminal-emulator", "x-terminal-emulator", "-e", "radish", NULL);
+                    execlp("kitty", "kitty", "-e", "radish", NULL);
+                    execlp("konsole", "konsole", "-e", "radish", NULL);
+                    execlp("gnome-terminal", "gnome-terminal", "--", "radish", NULL);
+                    execlp("xfce4-terminal", "xfce4-terminal", "-e", "radish", NULL);
+                    execlp("alacritty", "alacritty", "-e", "radish", NULL);
+                    execlp("mate-terminal", "mate-terminal", "-e", "radish", NULL);
+                    execlp("xterm", "xterm", "-e", "radish", NULL);
+                    perror("Compatible terminal not found");
+                    cbreakModeOFF();
+                    exit(1);
+                    execvp(args[0], args);
+                    perror("execvp");
+                    cbreakModeOFF();
+                    exit(1);
+                }
+                
+
+                wait(NULL);
+                continue;
 			
 		    }
 
@@ -440,9 +400,9 @@ int main(void){
 		 
 		    if (flags & PIPELINE_FLAG){
 			       
-			    int procs = numPipes + 1; //Number of process
-			    int fd[2 * numPipes];//All file descriptors for the pipes
-			    int fdRedirs[2 * numRedirs];//All file descriptores for the redirections
+			    int procs = numPipes + 1;
+			    int fd[2 * numPipes];
+			    int fdRedirs[2 * numRedirs];
 			    int fdIndex = 0;
 			    int start[procs];
 			    start[0] = 0;
@@ -535,7 +495,7 @@ int main(void){
 			 }
 		    }
 
-		    if (redirection_type != 0){//Execute the user's input if there's a redirection
+		    if (redirection_type != 0){
 			cbreakModeOFF();
 			pid_t pid = fork();
 			if (pid == 0){
