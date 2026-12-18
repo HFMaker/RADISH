@@ -21,10 +21,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 /*
  * Finish the pipes + redirections implementation (right now it only works for the last argument)
- * Implement signal handling (SIGINT is done, now I have to implement SIGSTP)
  * 
- *
- *
  *
  * */
 
@@ -42,6 +39,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #include <fcntl.h>
 #include <signal.h>
 #include <termios.h>
+#include <time.h>
 
 /* ~~~ MACROS AND FLAGS DECLARATIONS ~~~ */
 
@@ -75,6 +73,7 @@ typedef enum { RED = 1, GREEN, YELLOW, BLUE, MAGENTA, CYAN, WHITE } colors;
 char *ansiColors[8] = { "", "\x1B[1;31m", "\x1B[1;32m", "\x1B[1;33m", "\x1B[1;34m", "\x1B[1;35m", "\x1B[1;36m", "\x1B[1;37m"};
 colors promptColor = CYAN;
 
+char *messages[4] = {"Hello there!\n", "How's it going, man?\n", "Oh, hi there\n", "Hi, welcome to RADISH\n"};
 
 
 /* ~~~ GLOBAL FUNCTIONS DECLARATIONS ~~~ */
@@ -205,6 +204,18 @@ void sigintHandler(int sig){
     
 }
 
+void sigtstpHandler(int sig){
+
+
+	write(STDOUT_FILENO, "^Z\n", 3);
+	printPrompt();
+ 	memset(input, 0, sizeof(input)); 
+    input[0] = '\0';
+    charIndex = 0;
+    lastChar = 0;
+
+}
+
 
 /* ~~~ MAIN FUNCTION ~~~ */
 
@@ -214,7 +225,11 @@ int main(void){
 	    sa.sa_handler = sigintHandler;
 	    sa.sa_flags = SA_RESTART;
 	    sigemptyset(&sa.sa_mask);
-	    sigaction(SIGINT, &sa, NULL); 
+	    sigaction(SIGINT, &sa, NULL);
+	    sa.sa_handler = sigtstpHandler;
+	    sigaction(SIGTSTP, &sa, NULL);
+
+	srand((unsigned) time(NULL));	    
 
     	puts("You are now using \x1B[1;36mRADISH\x1B[0m made by \x1B[1;36mHFMaker\x1B[0m"); 
 
@@ -352,6 +367,15 @@ int main(void){
 			    else if (strcmp(args[1], "white") == 0 || strcmp(args[1], "7") == 0) promptColor = WHITE;
 
 			    continue;
+
+		    }
+
+		    if (strcmp(args[0], "hello") == 0){
+
+			int random = rand() % 4;		
+			int len = strlen(messages[random]);
+			write(STDOUT_FILENO, messages[random], len);
+			continue;
 
 		    }
 
